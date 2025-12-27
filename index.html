@@ -1,0 +1,609 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>유튜브 썸네일 생성기 · Single-File SPA</title>
+  <style>
+    :root{
+      --bg:#0b0f14; --panel:#11161d; --panel-2:#0e1319; --text:#e7eef7; --muted:#9fb2c7;
+      --accent:#5aa9ff; --border:#1a2130; --ok:#10b981; --warn:#f59e0b; --err:#ef4444;
+      --card:#0f141b; --chip:#15202b;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0; background:linear-gradient(180deg, #0b0f14, #0a0d12); color:var(--text); font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Noto Sans KR", "Helvetica Neue", Arial, sans-serif;}
+    .app{display:grid; grid-template-columns:360px 1fr; gap:16px; padding:16px;}
+    .panel{background:var(--panel); border:1px solid var(--border); border-radius:16px; padding:16px; box-shadow:0 10px 30px rgba(0,0,0,.35)}
+    .panel h2{font-size:18px;margin:0 0 12px 0}
+    .group{background:var(--panel-2); border:1px solid var(--border); border-radius:12px; padding:12px; margin-bottom:12px}
+    .group h3{font-size:14px;margin:0 0 8px 0; color:var(--muted); font-weight:600; letter-spacing:.2px}
+    label{display:block; font-size:12px; color:var(--muted); margin-bottom:6px}
+    input[type="text"], input[type="number"], textarea, select{width:100%; background:#0a0f14; color:var(--text); border:1px solid var(--border); border-radius:10px; padding:10px 12px; font-size:14px; outline:none}
+    textarea{min-height:160px; resize:vertical; line-height:1.5}
+    input[type="color"]{width:100%; height:36px; padding:2px; background:#0a0f14; border:1px solid var(--border); border-radius:10px}
+    .row{display:grid; grid-template-columns:1fr 1fr; gap:8px}
+    .row3{display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px}
+    .radio{display:flex; gap:8px; flex-wrap:wrap}
+    .radio label{display:flex; align-items:center; gap:6px; background:var(--chip); padding:8px 10px; border-radius:10px; border:1px solid var(--border); cursor:pointer}
+    .radio input{accent-color:var(--accent)}
+    .btn{display:inline-flex; align-items:center; justify-content:center; gap:8px; background:var(--accent); color:#041627; border:none; padding:10px 14px; border-radius:10px; font-weight:700; cursor:pointer}
+    .btn:disabled{opacity:.5; cursor:not-allowed}
+    .btn.secondary{background:#243142; color:#cfe7ff}
+    .btn.warn{background:var(--warn); color:#1b1100}
+    .btn.ok{background:var(--ok); color:#00120b}
+    .muted{color:var(--muted); font-size:12px}
+    .drop{border:1px dashed #2b3b52; background:rgba(35,48,66,.5); padding:14px; border-radius:12px; text-align:center}
+    .drop.drag{background:rgba(59,130,246,.15); border-color:#5aa9ff}
+    .thumbs{display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:12px}
+    .card{background:var(--card); border:1px solid var(--border); border-radius:12px; overflow:hidden}
+    .card .imgwrap{position:relative; background:#000}
+    .card canvas{width:100%; height:auto; display:block}
+    .card .meta{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px}
+    .badge{font-size:11px; color:#c7d7eb; background:#1a2636; padding:4px 8px; border-radius:999px; border:1px solid #1f2c40}
+    .danger{color:var(--err)}
+    .ok{color:var(--ok)}
+    .warn{color:var(--warn)}
+    .grid-2{display:grid; grid-template-columns: 1fr 1fr; gap:8px}
+    .flex{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+    .divider{height:1px; background:var(--border); margin:8px 0}
+    .tip{font-size:12px; color:#b9c9de}
+    .progress{height:8px; background:#0e1621; border-radius:8px; overflow:hidden}
+    .progress>i{display:block; height:100%; width:0; background:linear-gradient(90deg,#5aa9ff,#10b981)}
+    .error{background:#2a1214; border:1px solid #6b1b20; color:#f9d0d0; padding:8px 10px; border-radius:10px}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="panel">
+      <h2>유튜브 썸네일 생성기</h2>
+      <div class="group" id="imageGroup">
+        <h3>이미지 업로드</h3>
+        <div class="drop" id="drop">여기에 이미지를 드래그하거나, 아래에서 파일 선택</div>
+        <div style="margin-top:8px" class="flex">
+          <input id="files" type="file" accept="image/*" multiple />
+          <button class="btn secondary" id="clearImages">이미지 비우기</button>
+        </div>
+        <div class="tip" id="imgInfo">0장 업로드됨</div>
+        <div class="divider"></div>
+        <label>콜라주 모드 (정확히 2장일 때)</label>
+        <div class="radio">
+          <label><input type="radio" name="collage" value="auto" checked /> 자동</label>
+          <label><input type="radio" name="collage" value="off" /> 끄기</label>
+          <label><input type="radio" name="collage" value="leftRight" /> 좌우</label>
+          <label><input type="radio" name="collage" value="topBottom" /> 상하</label>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <div>
+            <label>조합 방식(3장 이상)</label>
+            <select id="comboMode">
+              <option value="allCombos" selected>모든 조합 생성(기본)</option>
+              <option value="randomOne">문구별 랜덤 1장</option>
+            </select>
+          </div>
+          <div>
+            <label>랜덤 시드</label>
+            <input type="number" id="seed" value="0" min="0" />
+          </div>
+        </div>
+      </div>
+
+      <div class="group">
+        <h3>문구 입력</h3>
+        <label>한 문구는 <b>빈 줄</b>로 구분합니다. 문구 안에서 줄바꿈은 <b>Shift+Enter(최대 1회)</b>만 허용.</label>
+        <textarea id="phrases" placeholder="예)
+챗GPT5 과연\n어떤 기능을 갖고 있을까
+
+AI 노션 자동화\n한 번에 끝내기
+
+빈 줄로 문구를 구분하세요."></textarea>
+        <div class="flex" style="margin-top:8px">
+          <label class="flex" style="gap:6px"><input type="checkbox" id="autoSplit" checked /> 자동 2줄 분할 사용</label>
+          <span class="badge" id="phraseCount">0 문구</span>
+        </div>
+        <div id="validation" class="tip"></div>
+      </div>
+
+      <div class="group">
+        <h3>텍스트 옵션</h3>
+        <div class="radio">
+          <label><input type="radio" name="align" value="left" checked /> 좌측 정렬</label>
+          <label><input type="radio" name="align" value="center" /> 중앙 정렬</label>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <div>
+            <label>하단 패딩(px)</label>
+            <input type="number" id="padBottom" value="60" min="0" max="240" />
+          </div>
+          <div>
+            <label>좌우 안전 여백(px)</label>
+            <input type="number" id="safeMargin" value="80" min="0" max="240" />
+          </div>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <div>
+            <label>라인 간격</label>
+            <input type="number" id="lineHeight" value="1.2" step="0.05" min="1.0" max="1.5" />
+          </div>
+          <div>
+            <label>글자 두께</label>
+            <select id="fontWeight">
+              <option value="700">700</option>
+              <option value="800" selected>800</option>
+              <option value="900">900</option>
+            </select>
+          </div>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <div>
+            <label>텍스트 색</label>
+            <input type="color" id="textColor" value="#ffffff" />
+          </div>
+          <div>
+            <label>스트로크 색</label>
+            <input type="color" id="strokeColor" value="#000000" />
+          </div>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <div>
+            <label>스트로크 두께(px)</label>
+            <input type="number" id="strokeWidth" value="4" min="0" max="20" />
+          </div>
+          <div class="flex" style="align-items:flex-end">
+            <label class="flex" style="gap:6px"><input type="checkbox" id="dropShadow" /> 드롭 섀도</label>
+            <label class="flex" style="gap:6px"><input type="checkbox" id="autoContrast" checked /> 자동 대비 보정</label>
+          </div>
+        </div>
+      </div>
+
+      <div class="group">
+        <h3>생성/저장</h3>
+        <div class="flex">
+          <button class="btn ok" id="generate">생성</button>
+          <button class="btn secondary" id="clearGallery">갤러리 비우기</button>
+          <button class="btn" id="zipAll" disabled>ZIP 일괄 다운로드</button>
+        </div>
+        <div style="margin-top:8px" class="progress" aria-hidden="true"><i id="bar"></i></div>
+        <div id="status" class="tip">대기 중</div>
+      </div>
+
+      <div class="group">
+        <h3>캔버스</h3>
+        <div class="row3">
+          <div>
+            <label>폭(px)</label>
+            <input type="number" id="w" value="1280" min="640" step="10" />
+          </div>
+          <div>
+            <label>높이(px)</label>
+            <input type="number" id="h" value="720" min="360" step="10" />
+          </div>
+          <div>
+            <label>배율(devicePixelRatio)</label>
+            <input type="number" id="scale" value="0" min="0" max="4" step="0.5" />
+            <div class="muted">0=자동</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="panel">
+      <h2>미리보기 갤러리</h2>
+      <div class="thumbs" id="thumbs"></div>
+    </main>
+  </div>
+
+  <script>
+  // ---------- Utilities ----------
+  const $ = sel => document.querySelector(sel);
+  const $$ = sel => Array.from(document.querySelectorAll(sel));
+  const te = new TextEncoder();
+
+  function fmt2(n){return n.toString().padStart(2,'0')}
+  function timestamp(){const d=new Date();return `${d.getFullYear()}${fmt2(d.getMonth()+1)}${fmt2(d.getDate())}_${fmt2(d.getHours())}${fmt2(d.getMinutes())}`}
+
+  function seededRandom(seed){ // Mulberry32
+    let t = seed >>> 0;
+    return function(){ t += 0x6D2B79F5; let r = Math.imul(t ^ t>>>15, 1 | t); r ^= r + Math.imul(r ^ r>>>7, 61 | r); return ((r ^ r>>>14) >>> 0) / 4294967296; };
+  }
+
+  function randGradient(rnd, w, h){
+    const c1 = `hsl(${Math.floor(rnd()*360)}, 80%, 45%)`;
+    const c2 = `hsl(${(Math.floor(rnd()*360)+60)%360}, 80%, 35%)`;
+    const g = document.createElement('canvas'); g.width=w; g.height=h; const ctx=g.getContext('2d');
+    const grad = ctx.createLinearGradient(0,0,w,h);
+    grad.addColorStop(0,c1); grad.addColorStop(1,c2);
+    ctx.fillStyle = grad; ctx.fillRect(0,0,w,h);
+    return g;
+  }
+
+  function dataURLtoU8(dataURL){
+    const p = dataURL.split(','); const bstr = atob(p[1]);
+    const u8 = new Uint8Array(bstr.length);
+    for(let i=0;i<bstr.length;i++) u8[i]=bstr.charCodeAt(i);
+    return u8;
+  }
+
+  // ---------- Minimal ZIP (STORE only) ----------
+  // Creates a basic ZIP (no compression). filenames: string[], contents: Uint8Array[]
+  function crc32(u8){
+    let c = ~0>>>0; // unsigned
+    for(let i=0;i<u8.length;i++){
+      c ^= u8[i];
+      for(let k=0;k<8;k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    }
+    return (~c)>>>0;
+  }
+  function writeU16(arr, n){arr.push(n & 0xFF, (n>>>8)&0xFF)}
+  function writeU32(arr, n){arr.push(n & 0xFF, (n>>>8)&0xFF, (n>>>16)&0xFF, (n>>>24)&0xFF)}
+  function dosDateTime(d=new Date()){
+    // DOS time/date fields
+    const time = (d.getHours()<<11) | (d.getMinutes()<<5) | (Math.floor(d.getSeconds()/2));
+    const date = ((d.getFullYear()-1980)<<9) | ((d.getMonth()+1)<<5) | d.getDate();
+    return {time, date};
+  }
+  function makeZip(files){
+    const out = []; // bytes
+    const cd = []; // central directory bytes
+    const offsets = [];
+    const now = dosDateTime();
+
+    for(const f of files){
+      const nameU8 = te.encode(f.name);
+      const data = f.data;
+      const crc = crc32(data);
+      const off = out.length;
+      offsets.push(off);
+      // Local file header
+      writeU32(out, 0x04034b50); // signature
+      writeU16(out, 20); // ver needed
+      writeU16(out, 0x0800); // flags: UTF-8
+      writeU16(out, 0); // method: store
+      writeU16(out, now.time); // time
+      writeU16(out, now.date); // date
+      writeU32(out, crc);
+      writeU32(out, data.length); // comp size
+      writeU32(out, data.length); // uncomp size
+      writeU16(out, nameU8.length); // fname len
+      writeU16(out, 0); // extra len
+      // name
+      for(const b of nameU8) out.push(b);
+      // data
+      for(const b of data) out.push(b);
+    }
+    const cdStart = out.length;
+    let fileIndex = 0;
+    for(const f of files){
+      const nameU8 = te.encode(f.name);
+      const data = f.data;
+      const crc = crc32(data);
+      // Central directory header
+      writeU32(cd, 0x02014b50);
+      writeU16(cd, 20); // ver made by
+      writeU16(cd, 20); // ver needed
+      writeU16(cd, 0x0800); // flags UTF-8
+      writeU16(cd, 0); // method store
+      writeU16(cd, now.time);
+      writeU16(cd, now.date);
+      writeU32(cd, crc);
+      writeU32(cd, data.length);
+      writeU32(cd, data.length);
+      writeU16(cd, nameU8.length);
+      writeU16(cd, 0); // extra len
+      writeU16(cd, 0); // comment len
+      writeU16(cd, 0); // disk start
+      writeU16(cd, 0); // int attrs
+      writeU32(cd, 0); // ext attrs
+      writeU32(cd, offsets[fileIndex++]); // rel offset
+      for(const b of nameU8) cd.push(b);
+    }
+    const cdEnd = cdStart + cd.length;
+    // EOCD
+    writeU32(cd, 0x06054b50);
+    writeU16(cd, 0); // disk num
+    writeU16(cd, 0); // cd start disk
+    writeU16(cd, files.length); // total entries disk
+    writeU16(cd, files.length); // total entries
+    writeU32(cd, cd.length); // cd size
+    writeU32(cd, cdStart); // cd offset
+    writeU16(cd, 0); // comment len
+
+    const u8 = new Uint8Array(out.length + cd.length);
+    u8.set(out, 0); u8.set(cd, out.length);
+    return u8;
+  }
+
+  // ---------- App State ----------
+  const state = {
+    images: [], // {id, src, el, w, h}
+    phrases: [], // {raw, lines:[l1,l2], isValid}
+    options: {
+      align: 'left',
+      width: 1280,
+      height: 720,
+      padBottom: 60,
+      safeMargin: 80,
+      fontWeight: 800,
+      textColor: '#ffffff',
+      strokeColor: '#000000',
+      strokeWidth: 4,
+      dropShadow: false,
+      lineHeight: 1.2,
+      autoSplit: true,
+      autoContrast: true,
+      randomSeed: 0,
+      comboMode: 'allCombos',
+      collageMode: 'auto',
+    }
+  }
+
+  // ---------- DOM Hooks ----------
+  const el = {
+    files: $('#files'), drop: $('#drop'), clearImages: $('#clearImages'), imgInfo: $('#imgInfo'),
+    phrases: $('#phrases'), phraseCount: $('#phraseCount'), validation: $('#validation'), autoSplit: $('#autoSplit'),
+    align: $$('input[name="align"]'), padBottom: $('#padBottom'), safeMargin: $('#safeMargin'), lineHeight: $('#lineHeight'),
+    fontWeight: $('#fontWeight'), textColor: $('#textColor'), strokeColor: $('#strokeColor'), strokeWidth: $('#strokeWidth'),
+    dropShadow: $('#dropShadow'), autoContrast: $('#autoContrast'),
+    collage: $$('input[name="collage"]'), comboMode: $('#comboMode'), seed: $('#seed'),
+    w: $('#w'), h: $('#h'), scale: $('#scale'),
+    generate: $('#generate'), clearGallery: $('#clearGallery'), zipAll: $('#zipAll'),
+    thumbs: $('#thumbs'), status: $('#status'), bar: $('#bar'),
+  };
+
+  // ---------- Image Loading ----------
+  function updateImgInfo(){ el.imgInfo.textContent = `${state.images.length}장 업로드됨` }
+  function clearImages(){ state.images = []; updateImgInfo(); }
+
+  function handleFiles(fileList){
+    const files = Array.from(fileList).filter(f=>f.type.startsWith('image/'));
+    if(!files.length) return;
+    let loaded = 0;
+    files.forEach((f,i)=>{
+      const reader = new FileReader();
+      reader.onload = e => {
+        const img = new Image();
+        img.onload = () => {
+          state.images.push({ id: `${Date.now()}_${i}`, src: e.target.result, el: img, w: img.naturalWidth, h: img.naturalHeight });
+          loaded++; if(loaded===files.length) updateImgInfo();
+        }
+        img.src = e.target.result;
+      }
+      reader.readAsDataURL(f);
+    })
+  }
+
+  el.files.addEventListener('change', e=> handleFiles(e.target.files));
+  el.clearImages.addEventListener('click', ()=>{ clearImages(); });
+
+  // Drag & Drop
+  ;['dragenter','dragover'].forEach(ev=> el.drop.addEventListener(ev, e=>{ e.preventDefault(); e.stopPropagation(); el.drop.classList.add('drag'); }));
+  ;['dragleave','drop'].forEach(ev=> el.drop.addEventListener(ev, e=>{ e.preventDefault(); e.stopPropagation(); el.drop.classList.remove('drag'); }));
+  el.drop.addEventListener('drop', e=> handleFiles(e.dataTransfer.files));
+
+  // ---------- Phrase Parsing & Validation ----------
+  function parsePhrases(){
+    const raw = el.phrases.value.trim();
+    if(!raw){ state.phrases = []; el.phraseCount.textContent = '0 문구'; el.validation.innerHTML=''; return; }
+    const blocks = raw.split(/\n\s*\n+/).map(s=>s.trim()).filter(Boolean);
+    const results = []; let hasError=false; let msgs=[];
+    blocks.forEach((b,idx)=>{
+      const parts = b.split(/\n/);
+      if(parts.length>2){ hasError=true; results.push({raw:b, lines:[parts[0], parts.slice(1).join(' ')], isValid:false}); msgs.push(`<div>문구 ${idx+1}: 줄바꿈이 2회 이상입니다.</div>`); return; }
+      if(parts.length===2){ results.push({raw:b, lines:[parts[0].trim(), parts[1].trim()], isValid:true}); return; }
+      // auto split
+      const lines = autoSplit(b);
+      results.push({raw:b, lines, isValid:true});
+    })
+    state.phrases = results;
+    el.phraseCount.textContent = `${results.length} 문구`;
+    if(hasError){ el.validation.innerHTML = `<div class="error">${msgs.join('')}</div>`; el.generate.disabled = true; }
+    else { el.validation.innerHTML=''; el.generate.disabled = false; }
+  }
+
+  function autoSplit(s){
+    if(!state.options.autoSplit) return [s, ''];
+    const words = s.split(/\s+/);
+    if(words.length<=1){ return [s, s]; }
+    const half = Math.ceil(words.length/2);
+    // try split near half
+    const l1 = words.slice(0, half).join(' ');
+    const l2 = words.slice(half).join(' ');
+    if(!l2.trim()) return [s, s];
+    return [l1, l2];
+  }
+
+  el.phrases.addEventListener('input', parsePhrases);
+  el.autoSplit.addEventListener('change', ()=>{ state.options.autoSplit = el.autoSplit.checked; parsePhrases(); });
+
+  // ---------- Options Bindings ----------
+  function syncOptions(){
+    state.options.align = el.align.find(r=>r.checked).value;
+    state.options.padBottom = +el.padBottom.value;
+    state.options.safeMargin = +el.safeMargin.value;
+    state.options.lineHeight = +el.lineHeight.value;
+    state.options.fontWeight = +el.fontWeight.value;
+    state.options.textColor = el.textColor.value;
+    state.options.strokeColor = el.strokeColor.value;
+    state.options.strokeWidth = +el.strokeWidth.value;
+    state.options.dropShadow = el.dropShadow.checked;
+    state.options.autoContrast = el.autoContrast.checked;
+    state.options.collageMode = el.collage.find(r=>r.checked).value;
+    state.options.comboMode = el.comboMode.value;
+    state.options.randomSeed = +el.seed.value || 0;
+    state.options.width = +el.w.value; state.options.height = +el.h.value;
+  }
+  ;['change','input'].forEach(ev=>{
+    [el.padBottom, el.safeMargin, el.lineHeight, el.fontWeight, el.textColor, el.strokeColor, el.strokeWidth, el.dropShadow, el.autoContrast, el.comboMode, el.seed, el.w, el.h].forEach(n=> n.addEventListener(ev, syncOptions));
+    el.align.forEach(r=> r.addEventListener(ev, syncOptions));
+    el.collage.forEach(r=> r.addEventListener(ev, syncOptions));
+  });
+  syncOptions(); parsePhrases();
+
+  // ---------- Rendering ----------
+  function getScale(){ const s = +el.scale.value; return s>0 ? s : (window.devicePixelRatio || 1); }
+
+  function fitFont(ctx, text1, text2, maxWidth, min=28, max=148, fontWeight=800){
+    let lo=min, hi=max;
+    while(lo<hi){
+      const mid = Math.ceil((lo+hi+1)/2);
+      ctx.font = `${fontWeight} ${mid}px system-ui, -apple-system, Segoe UI, Roboto, Noto Sans KR, Arial, sans-serif`;
+      const w1 = ctx.measureText(text1).width;
+      const w2 = ctx.measureText(text2).width;
+      if(w1<=maxWidth && w2<=maxWidth) lo=mid; else hi=mid-1;
+    }
+    return lo;
+  }
+
+  function drawCover(ctx, img, dx, dy, dw, dh){
+    const iw = img.naturalWidth || img.w || img.width; const ih = img.naturalHeight || img.h || img.height;
+    const r = Math.max(dw/iw, dh/ih);
+    const sw = Math.floor(dw/r), sh = Math.floor(dh/r);
+    const sx = Math.floor((iw - sw)/2); const sy = Math.floor((ih - sh)/2);
+    ctx.drawImage(img.el || img, sx, sy, sw, sh, dx, dy, dw, dh);
+  }
+
+  function avgLumaBottom(canvas, frac=0.3){
+    const w=64, h=Math.max(8, Math.round((canvas.height*frac)/(canvas.height/64)));
+    const off = document.createElement('canvas'); off.width=64; off.height=h;
+    const oc = off.getContext('2d');
+    const sy = Math.floor(canvas.height*(1-frac));
+    oc.drawImage(canvas, 0, sy, canvas.width, canvas.height-sy, 0, 0, 64, h);
+    const data = oc.getImageData(0,0,64,h).data;
+    let sum=0, n=0;
+    for(let i=0;i<data.length;i+=4){ const r=data[i]/255, g=data[i+1]/255, b=data[i+2]/255; const y=0.2126*r+0.7152*g+0.0722*b; sum+=y; n++; }
+    return sum/n;
+  }
+
+  async function renderAll(){
+    syncOptions();
+    const {images, phrases, options} = state;
+    const W = options.width, H = options.height, scale = getScale();
+    const rnd = seededRandom(options.randomSeed || 123456);
+
+    el.thumbs.innerHTML='';
+    const canvases = [];
+
+    // Decide tasks
+    let tasks = [];
+    if(images.length===0){
+      // phrase × 1 gradient each
+      tasks = phrases.map((p, i)=>({ type:'gradient', phrase:p, img:null, idx:i }));
+    } else if(images.length===1){
+      tasks = phrases.map((p, i)=>({ type:'single', phrase:p, img:images[0], idx:i }));
+    } else if(images.length===2){
+      const cm = options.collageMode==='auto' ? 'leftRight' : options.collageMode;
+      if(cm==='off'){
+        // treat like >=2 random one
+        tasks = phrases.flatMap((p,i)=> images.map((im,j)=>({type:'single', phrase:p, img:im, idx:`${i}_${j}`})));
+      } else {
+        tasks = phrases.map((p,i)=>({ type: cm, phrase:p, pair:[images[0], images[1]], idx:i }));
+      }
+    } else { // >=3
+      if(options.comboMode==='allCombos'){
+        tasks = phrases.flatMap((p,i)=> images.map((im,j)=>({type:'single', phrase:p, img:im, idx:`${i}_${j}`})));
+      } else {
+        tasks = phrases.map((p,i)=>({ type:'single', phrase:p, img:images[Math.floor(rnd()*images.length)], idx:i }));
+      }
+    }
+
+    if(!phrases.length){ el.status.textContent='문구를 입력하세요.'; return; }
+
+    el.zipAll.disabled = true;
+    el.status.textContent = `생성 중… (0 / ${tasks.length})`;
+    el.bar.style.width = '0%';
+
+    for(let t=0; t<tasks.length; t++){
+      const task = tasks[t];
+      const c = document.createElement('canvas'); c.width=W*scale; c.height=H*scale; const ctx=c.getContext('2d');
+      ctx.scale(scale, scale);
+
+      // Background
+      if(task.type==='gradient'){
+        const bg = randGradient(rnd, W, H); ctx.drawImage(bg,0,0);
+      } else if(task.type==='single'){
+        drawCover(ctx, task.img, 0, 0, W, H);
+      } else if(task.type==='leftRight' || task.type==='topBottom'){
+        if(task.type==='leftRight'){
+          drawCover(ctx, task.pair[0], 0, 0, W/2, H);
+          drawCover(ctx, task.pair[1], W/2, 0, W/2, H);
+        } else {
+          drawCover(ctx, task.pair[0], 0, 0, W, H/2);
+          drawCover(ctx, task.pair[1], 0, H/2, W, H/2);
+        }
+      }
+
+      // Auto contrast colors
+      let fill = options.textColor, stroke = options.strokeColor;
+      if(options.autoContrast){
+        const l = avgLumaBottom(c, 0.3);
+        if(l >= 0.6){ fill = '#000000'; stroke = '#ffffff'; } else { fill = '#ffffff'; stroke = '#000000'; }
+      }
+
+      // Text layout
+      const [line1, line2] = task.phrase.lines;
+      const maxWidth = W - 2*options.safeMargin;
+      ctx.textAlign = options.align==='center' ? 'center' : 'left';
+      ctx.textBaseline = 'alphabetic';
+      const fontSize = fitFont(ctx, line1, line2||' ', maxWidth, 28, 148, options.fontWeight);
+      ctx.font = `${options.fontWeight} ${fontSize}px system-ui, -apple-system, Segoe UI, Roboto, Noto Sans KR, Arial, sans-serif`;
+      const lh = fontSize * options.lineHeight;
+
+      let x = options.align==='center' ? W/2 : options.safeMargin;
+      const y2 = H - options.padBottom; // second line baseline
+      const y1 = y2 - lh; // first line baseline
+
+      if(options.dropShadow){ ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2; }
+      ctx.lineJoin = 'round'; ctx.miterLimit = 2;
+
+      // stroke then fill
+      ctx.lineWidth = options.strokeWidth;
+      ctx.strokeStyle = stroke; ctx.fillStyle = fill;
+      if(line1){ ctx.strokeText(line1, x, y1); ctx.fillText(line1, x, y1); }
+      if(line2){ ctx.strokeText(line2, x, y2); ctx.fillText(line2, x, y2); }
+
+      // Gallery card
+      const card = document.createElement('div'); card.className='card';
+      const wrap = document.createElement('div'); wrap.className='imgwrap'; wrap.appendChild(c);
+      const meta = document.createElement('div'); meta.className='meta';
+      const name = `thumb_${String(t+1).padStart(3,'0')}.png`;
+      meta.innerHTML = `<span class="badge">${name}</span><button class="btn secondary">다운로드</button>`;
+      meta.querySelector('button').addEventListener('click', ()=>{
+        const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = name; a.click();
+      });
+      card.appendChild(wrap); card.appendChild(meta);
+      el.thumbs.appendChild(card);
+
+      canvases.push({canvas:c, name});
+      el.status.textContent = `생성 중… (${t+1} / ${tasks.length})`;
+      el.bar.style.width = `${Math.round((t+1)/tasks.length*100)}%`;
+      await new Promise(r=>requestAnimationFrame(r));
+    }
+
+    // Enable ZIP
+    el.zipAll.disabled = canvases.length===0;
+    el.status.textContent = `완료: ${canvases.length}개 생성`;
+
+    // Hook zip button
+    el.zipAll.onclick = () => {
+      const files = canvases.map(obj=>({ name: obj.name, data: dataURLtoU8(obj.canvas.toDataURL('image/png')) }));
+      const zipU8 = makeZip(files);
+      const blob = new Blob([zipU8], {type:'application/zip'});
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `thumbnails_${timestamp()}.zip`; a.click();
+      setTimeout(()=> URL.revokeObjectURL(a.href), 3000);
+    }
+  }
+
+  // ---------- Actions ----------
+  el.generate.addEventListener('click', ()=>{
+    parsePhrases(); // refresh
+    if(state.phrases.some(p=>!p.isValid)) return;
+    renderAll();
+  });
+  el.clearGallery.addEventListener('click', ()=>{ el.thumbs.innerHTML=''; el.zipAll.disabled=true; el.bar.style.width='0%'; el.status.textContent='대기 중'; });
+
+  // Seed default
+  el.seed.value = Math.floor(Date.now()%1000000);
+  syncOptions();
+  </script>
+</body>
+</html>
